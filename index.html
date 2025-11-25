@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multiplayer Poker</title>
+    <style>
+        :root { --felt: #35654d; }
+        body { background: #222; color: #fff; font-family: sans-serif; text-align: center; margin: 0; }
+        
+        /* Table Layout */
+        .table-container {
+            background: var(--felt);
+            border: 8px solid #4a2c18;
+            border-radius: 100px;
+            max-width: 800px;
+            min-height: 500px;
+            margin: 20px auto;
+            position: relative;
+            padding: 20px;
+        }
+
+        /* Community Cards (Center) */
+        .board {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            display: flex; gap: 5px;
+        }
+
+        /* Player Slots - Grid for simplicity in this demo */
+        .players-grid {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-around;
+            height: 100%;
+            padding-top: 20px;
+        }
+
+        .player-seat {
+            background: rgba(0,0,0,0.3);
+            border-radius: 10px;
+            padding: 10px;
+            margin: 10px;
+            min-width: 120px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .player-seat.me { border: 2px solid gold; background: rgba(0,0,0,0.6); }
+
+        .card {
+            width: 40px; height: 56px;
+            background: white; color: black;
+            border-radius: 4px;
+            display: inline-flex;
+            justify-content: center; align-items: center;
+            font-weight: bold; margin: 2px;
+            border: 1px solid #999;
+        }
+        .card.red { color: red; }
+        .card.back { background: navy; border: 2px solid white; color: transparent; }
+
+        /* Controls */
+        #controls { margin: 20px; }
+        button { padding: 10px 20px; font-size: 16px; cursor: pointer; background: gold; border: none; border-radius: 5px; }
+    </style>
+</head>
+<body>
+
+    <div id="login">
+        <h1>Poker Lobby</h1>
+        <input id="roomName" placeholder="Room Name" value="Room1">
+        <button onclick="join()">Join</button>
+    </div>
+
+    <div id="game" style="display:none;">
+        <h2 id="roomTitle"></h2>
+        <div id="status" style="color: yellow; margin-bottom: 10px;">Waiting...</div>
+        
+        <div class="table-container">
+            <div class="board" id="board"></div>
+
+            <div class="players-grid" id="players-container"></div>
+        </div>
+
+        <div id="controls">
+            <button id="btn-start" onclick="startGame()">Start Game</button>
+            <button id="btn-action" onclick="sendAction()" style="display:none;">Next Phase</button>
+        </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const socket = io();
+        let myId = null;
+        let currentRoom = "";
+
+        function join() {
+            const room = document.getElementById('roomName').value;
+            currentRoom = room;
+            socket.emit('joinRoom', room);
+            document.getElementById('login').style.display = 'none';
+            document.getElementById('game').style.display = 'block';
+            document.getElementById('roomTitle').innerText = room;
+        }
+
+        function startGame() { socket.emit('startGame', currentRoom); }
+        function sendAction() { socket.emit('action', currentRoom); }
+
+        socket.on('playerInfo', (me) => { myId = me.id; });
+        socket.on('status', (msg) => { document.getElementById('status').innerText = msg; });
+        
+        socket.on('resetGame', () => {
+            document.getElementById('btn-start').style.display = 'inline-block';
+            document.getElementById('btn-action').style.display = 'none';
+        });
+
+        socket.on('gameState', (room) => {
+            // Hide Start, Show Action button
+            document.getElementById('btn-start').style.display = 'none';
+            document.getElementById('btn-action').style.display = 'inline-block';
+            
+            // 1. Render Community Cards
+            const boardDiv = document.getElementById('board');
+            boardDiv.innerHTML = '';
+            room.community.forEach(c => boardDiv.appendChild(createCard(c)));
+
+            // 2. Render Players
+            const container = document.getElementById('players-container');
+            container.innerHTML = '';
+
+            room.players.forEach(p => {
+                const seat = document.createElement('div');
+                seat.className = `player-seat ${p.id === myId ? 'me' : ''}`;
+                
+                const name = document.createElement('div');
+                name.innerText = p.name + (p.id === myId ? " (You)" : "");
+                name.style.fontSize = "12px";
+                name.style.marginBottom = "5px";
+                seat.appendChild(name);
+
+                const handDiv = document.createElement('div');
+                
+                // Logic: Show cards if it's ME or if it's SHOWDOWN
+                // Otherwise show card backs
+                const showCards = (p.id === myId) || (room.stage === 'showdown');
+
+                if (p.hand && p.hand.length > 0) {
+                    p.hand.forEach(card => {
+                        if (showCards) {
+                            handDiv.appendChild(createCard(card));
+                        } else {
+                            const back = document.createElement('div');
+                            back.className = 'card back';
+                            handDiv.appendChild(back);
+                        }
+                    });
+                } else {
+                    handDiv.innerText = "[Empty Hand]";
+                }
+                
+                seat.appendChild(handDiv);
+                container.appendChild(seat);
+            });
+        });
+
+        function createCard(c) {
+            const div = document.createElement('div');
+            div.className = `card ${c.color}`;
+            div.innerText = c.rank + c.suit;
+            return div;
+        }
+    </script>
+</body>
+</html>
