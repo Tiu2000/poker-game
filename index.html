@@ -3,68 +3,75 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Multiplayer Poker</title>
+    <title>Poker with Chips</title>
     <style>
-        :root { --felt: #35654d; }
-        body { background: #222; color: #fff; font-family: sans-serif; text-align: center; margin: 0; }
+        :root { --felt: #35654d; --gold: #f1c40f; }
+        body { background: #222; color: #fff; font-family: sans-serif; text-align: center; margin: 0; padding-bottom: 50px; }
         
-        /* Table Layout */
         .table-container {
             background: var(--felt);
             border: 8px solid #4a2c18;
             border-radius: 100px;
-            max-width: 800px;
+            max-width: 900px;
             min-height: 500px;
             margin: 20px auto;
             position: relative;
-            padding: 20px;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
         }
 
-        /* Community Cards (Center) */
-        .board {
-            position: absolute;
-            top: 50%; left: 50%;
+        /* Center Info */
+        .center-info {
+            position: absolute; top: 40%; left: 50%;
             transform: translate(-50%, -50%);
-            display: flex; gap: 5px;
+            text-align: center;
+            width: 100%;
         }
+        .pot-display { font-size: 24px; color: var(--gold); background: rgba(0,0,0,0.5); padding: 5px 20px; border-radius: 20px; display: inline-block; margin-bottom: 10px; }
+        .community-cards { display: flex; justify-content: center; gap: 5px; min-height: 60px; }
 
-        /* Player Slots - Grid for simplicity in this demo */
+        /* Players */
         .players-grid {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: space-around;
-            height: 100%;
-            padding-top: 20px;
+            display: flex; flex-wrap: wrap; justify-content: center;
+            padding-top: 300px; /* Push players to edges usually, but simplified here */
+            gap: 20px;
         }
 
         .player-seat {
-            background: rgba(0,0,0,0.3);
+            background: rgba(0,0,0,0.4);
             border-radius: 10px;
             padding: 10px;
-            margin: 10px;
-            min-width: 120px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
+            width: 140px;
+            position: relative;
+            border: 2px solid transparent;
         }
-
-        .player-seat.me { border: 2px solid gold; background: rgba(0,0,0,0.6); }
+        .player-seat.active { border-color: var(--gold); box-shadow: 0 0 15px var(--gold); }
+        .player-seat.folded { opacity: 0.5; }
 
         .card {
-            width: 40px; height: 56px;
+            width: 35px; height: 50px;
             background: white; color: black;
-            border-radius: 4px;
-            display: inline-flex;
-            justify-content: center; align-items: center;
-            font-weight: bold; margin: 2px;
+            border-radius: 3px;
+            display: inline-flex; justify-content: center; align-items: center;
+            font-weight: bold; font-size: 14px; margin: 1px;
             border: 1px solid #999;
         }
         .card.red { color: red; }
-        .card.back { background: navy; border: 2px solid white; color: transparent; }
+        .card.back { background: navy; color: transparent; border-color: white; }
 
         /* Controls */
-        #controls { margin: 20px; }
-        button { padding: 10px 20px; font-size: 16px; cursor: pointer; background: gold; border: none; border-radius: 5px; }
+        #controls-bar {
+            position: fixed; bottom: 0; left: 0; width: 100%;
+            background: #111; padding: 15px;
+            display: flex; justify-content: center; gap: 10px;
+            border-top: 1px solid #444;
+        }
+        button { padding: 10px 20px; font-size: 16px; cursor: pointer; border-radius: 5px; font-weight: bold; border:none; }
+        .btn-fold { background: #e74c3c; color: white; }
+        .btn-call { background: #3498db; color: white; }
+        .btn-raise { background: #f1c40f; color: black; }
+        .btn-win { background: #2ecc71; color: white; margin-top: 5px; font-size: 12px; }
+
+        input { width: 60px; padding: 10px; font-size: 16px; text-align: center; }
     </style>
 </head>
 <body>
@@ -72,22 +79,38 @@
     <div id="login">
         <h1>Poker Lobby</h1>
         <input id="roomName" placeholder="Room Name" value="Room1">
-        <button onclick="join()">Join</button>
+        <button onclick="join()" style="background:var(--gold)">Join Game</button>
     </div>
 
     <div id="game" style="display:none;">
-        <h2 id="roomTitle"></h2>
-        <div id="status" style="color: yellow; margin-bottom: 10px;">Waiting...</div>
+        <div style="padding:10px;">
+            <span id="roomTitle" style="color:gray;"></span> | 
+            <span id="gameStatus" style="color:var(--gold);">Waiting...</span>
+        </div>
         
         <div class="table-container">
-            <div class="board" id="board"></div>
+            <div class="center-info">
+                <div class="pot-display">Pot: <span id="pot-amount">0</span></div>
+                <div class="community-cards" id="board"></div>
+            </div>
 
             <div class="players-grid" id="players-container"></div>
         </div>
 
-        <div id="controls">
-            <button id="btn-start" onclick="startGame()">Start Game</button>
-            <button id="btn-action" onclick="sendAction()" style="display:none;">Next Phase</button>
+        <div id="controls-bar" style="display:none;">
+            <button class="btn-fold" onclick="sendAction('fold')">Fold</button>
+            <div style="display:flex; flex-direction:column;">
+                <span id="call-amount-text" style="font-size:12px; color:#aaa;">To Call: 0</span>
+                <button class="btn-call" onclick="sendAction('call')">Call / Check</button>
+            </div>
+            <div style="display:flex; gap:5px;">
+                <input type="number" id="raise-amount" value="50" step="50">
+                <button class="btn-raise" onclick="sendAction('raise')">Raise</button>
+            </div>
+        </div>
+        
+        <div id="start-btn-container" style="position:fixed; bottom: 20px; right: 20px;">
+            <button onclick="startGame()" style="background:var(--gold)">Start Round</button>
         </div>
     </div>
 
@@ -96,6 +119,7 @@
         const socket = io();
         let myId = null;
         let currentRoom = "";
+        let myChips = 0;
 
         function join() {
             const room = document.getElementById('roomName').value;
@@ -107,69 +131,100 @@
         }
 
         function startGame() { socket.emit('startGame', currentRoom); }
-        function sendAction() { socket.emit('action', currentRoom); }
+
+        function sendAction(type) {
+            const raiseInput = document.getElementById('raise-amount').value;
+            // If raising, send the TOTAL amount we want to bet
+            socket.emit('placeBet', { roomId: currentRoom, amount: parseInt(raiseInput), action: type });
+        }
+
+        function awardPot(winnerId) {
+            if(confirm("Award pot to this player?")) {
+                socket.emit('awardPot', { roomId: currentRoom, winnerId });
+            }
+        }
 
         socket.on('playerInfo', (me) => { myId = me.id; });
-        socket.on('status', (msg) => { document.getElementById('status').innerText = msg; });
         
-        socket.on('resetGame', () => {
-            document.getElementById('btn-start').style.display = 'inline-block';
-            document.getElementById('btn-action').style.display = 'none';
+        socket.on('status', (msg) => { 
+            document.getElementById('gameStatus').innerText = msg; 
         });
 
         socket.on('gameState', (room) => {
-            // Hide Start, Show Action button
-            document.getElementById('btn-start').style.display = 'none';
-            document.getElementById('btn-action').style.display = 'inline-block';
-            
-            // 1. Render Community Cards
+            // Update Pot & Board
+            document.getElementById('pot-amount').innerText = room.pot;
             const boardDiv = document.getElementById('board');
             boardDiv.innerHTML = '';
             room.community.forEach(c => boardDiv.appendChild(createCard(c)));
 
-            // 2. Render Players
+            // Update Players
             const container = document.getElementById('players-container');
             container.innerHTML = '';
 
+            const isMyTurn = (room.players[room.turnIndex].id === myId) && room.stage !== 'showdown' && room.stage !== 'waiting';
+            
             room.players.forEach(p => {
                 const seat = document.createElement('div');
-                seat.className = `player-seat ${p.id === myId ? 'me' : ''}`;
+                seat.className = `player-seat ${room.players.indexOf(p) === room.turnIndex ? 'active' : ''} ${p.folded ? 'folded' : ''}`;
                 
-                const name = document.createElement('div');
-                name.innerText = p.name + (p.id === myId ? " (You)" : "");
-                name.style.fontSize = "12px";
-                name.style.marginBottom = "5px";
-                seat.appendChild(name);
+                // Name & Chips
+                seat.innerHTML = `<div style="font-weight:bold; color:${p.id===myId?'var(--gold)':'white'}">${p.name}</div>
+                                  <div style="font-size:12px; color:#ccc;">Chips: ${p.chips}</div>
+                                  <div style="font-size:12px; color:#f1c40f;">Bet: ${p.betInRound}</div>`;
 
+                // Hand
                 const handDiv = document.createElement('div');
-                
-                // Logic: Show cards if it's ME or if it's SHOWDOWN
-                // Otherwise show card backs
                 const showCards = (p.id === myId) || (room.stage === 'showdown');
 
-                if (p.hand && p.hand.length > 0) {
+                if (p.hand.length > 0) {
                     p.hand.forEach(card => {
-                        if (showCards) {
-                            handDiv.appendChild(createCard(card));
-                        } else {
-                            const back = document.createElement('div');
-                            back.className = 'card back';
-                            handDiv.appendChild(back);
-                        }
+                        handDiv.appendChild(showCards ? createCard(card) : createCard({back:true}));
                     });
-                } else {
-                    handDiv.innerText = "[Empty Hand]";
                 }
-                
                 seat.appendChild(handDiv);
+
+                // "Award Pot" Button (Only show during showdown)
+                if (room.stage === 'showdown') {
+                    const winBtn = document.createElement('button');
+                    winBtn.className = 'btn-win';
+                    winBtn.innerText = '🏆 Give Pot';
+                    winBtn.onclick = () => awardPot(p.id);
+                    seat.appendChild(winBtn);
+                }
+
                 container.appendChild(seat);
             });
+
+            // Update Controls
+            const controls = document.getElementById('controls-bar');
+            const startBtn = document.getElementById('start-btn-container');
+            
+            if (isMyTurn) {
+                controls.style.display = 'flex';
+                // Calculate call amount
+                const me = room.players.find(p => p.id === myId);
+                const toCall = room.currentBet - me.betInRound;
+                document.getElementById('call-amount-text').innerText = toCall > 0 ? `To Call: ${toCall}` : "Check";
+                document.getElementById('raise-amount').value = Math.max(room.currentBet * 2, 50); // Min raise suggestion
+            } else {
+                controls.style.display = 'none';
+            }
+
+            if (room.stage === 'waiting' || room.stage === 'showdown') {
+                startBtn.style.display = 'block';
+            } else {
+                startBtn.style.display = 'none';
+            }
         });
 
         function createCard(c) {
             const div = document.createElement('div');
-            div.className = `card ${c.color}`;
-            div.innerText = c.rank + c.suit;
+            if (c.back) {
+                div.className = 'card back';
+            } else {
+                div.className = `card ${c.color}`;
+                div.innerText = c.rank + c.suit;
+            }
             return div;
         }
     </script>
